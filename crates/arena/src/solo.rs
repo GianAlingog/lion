@@ -187,7 +187,7 @@ pub fn run_game(
 
 #[cfg(test)]
 mod tests {
-    use bot::greedy;
+    use bot::{beam, dellacherie, greedy};
 
     use super::*;
     use crate::{observer::Silent, solo::EndReason::GoalReached};
@@ -293,5 +293,93 @@ mod tests {
 
         assert_eq!(game.bot_stats.lines, 50);
         assert_eq!(game.end_reason, GoalReached);
+    }
+
+    #[test]
+    fn small_game_dellacherie() {
+        let cfg = BotConfig::Dellacherie(dellacherie::Config {
+            weights: dellacherie::Weights::try_from(vec![-4.0, -1.0, -1.0, -1.0, -1.0, 1.0]).unwrap(),
+        });
+        let mut bot = cfg.build();
+
+        let expected = vec![
+            (40, 103, 2),
+            (40, 106, 1),
+            (40, 102, 1),
+            (40, 102, 4),
+            (40, 103, 0),
+            (40, 103, 1),
+            (40, 102, 1),
+            (40, 104, 3),
+            (40, 101, 2),
+            (40, 103, 2),
+        ];
+
+        let seed = 0xDEFE_C8ED_u64;
+        for i in 0_u64..10 {
+            let game = run_game(
+                seed + i,
+                &mut *bot,
+                &mut Silent,
+                &RunConfig {
+                    mode: RunMode::Sprint { lines: 40 },
+                    preview: 5,
+                    step_mode: false,
+                    ruleset: Ruleset::default(),
+                }
+            );
+
+            assert_eq!(expected[i as usize], (
+                game.bot_stats.lines,
+                game.bot_stats.pieces,
+                game.bot_stats.net_hole_change,
+            ));
+            // println!("({}, {}, {}),", game.bot_stats.lines, game.bot_stats.pieces, game.bot_stats.net_hole_change);
+        }
+    }
+
+    #[test]
+    fn small_game_beam() {
+        let cfg = BotConfig::Beam(beam::Config {
+            weights: beam::Weights::try_from(vec![-4.0, -1.0, -1.0, -1.0, -1.0, 1.0, 1.0, 1.0, -2.0]).unwrap(),
+            depth: 3,
+            width: 8,
+        });
+        let mut bot = cfg.build();
+
+        let expected = vec![
+            (40, 101, 7),
+            (40, 101, 1),
+            (40, 100, 0),
+            (40, 101, 3),
+            (40, 101, 11),
+            (40, 101, 4),
+            (41, 105, 11),
+            (41, 103, 7),
+            (40, 102, 5),
+            (40, 103, 5),
+        ];
+
+        let seed = 0xDEFE_C8ED_u64;
+        for i in 0_u64..10 {
+            let game = run_game(
+                seed + i,
+                &mut *bot,
+                &mut Silent,
+                &RunConfig {
+                    mode: RunMode::Sprint { lines: 40 },
+                    preview: 5,
+                    step_mode: false,
+                    ruleset: Ruleset::default(),
+                }
+            );
+
+            assert_eq!(expected[i as usize], (
+                game.bot_stats.lines,
+                game.bot_stats.pieces,
+                game.bot_stats.net_hole_change,
+            ));
+            // println!("({}, {}, {}),", game.bot_stats.lines, game.bot_stats.pieces, game.bot_stats.net_hole_change);
+        }
     }
 }
