@@ -163,7 +163,6 @@ impl Piece {
 }
 
 impl Placement {
-    // TODO: Sort the cells table and remove this costly sort
     #[must_use]
     pub fn cells(&self) -> [(i8, i8); 4] {
         self.piece
