@@ -296,9 +296,10 @@ mod tests {
     }
 
     #[test]
-    fn small_game_dellacherie() {
+    fn fingerprint_dellacherie() {
         let cfg = BotConfig::Dellacherie(dellacherie::Config {
-            weights: dellacherie::Weights::try_from(vec![-4.0, -1.0, -1.0, -1.0, -1.0, 1.0]).unwrap(),
+            weights: dellacherie::Weights::try_from(vec![-4.0, -1.0, -1.0, -1.0, -1.0, 1.0])
+                .unwrap(),
         });
         let mut bot = cfg.build();
 
@@ -326,22 +327,28 @@ mod tests {
                     preview: 5,
                     step_mode: false,
                     ruleset: Ruleset::default(),
-                }
+                },
             );
 
-            assert_eq!(expected[i as usize], (
-                game.bot_stats.lines,
-                game.bot_stats.pieces,
-                game.bot_stats.net_hole_change,
-            ));
+            assert_eq!(
+                expected[i as usize],
+                (
+                    game.bot_stats.lines,
+                    game.bot_stats.pieces,
+                    game.bot_stats.net_hole_change,
+                )
+            );
             // println!("({}, {}, {}),", game.bot_stats.lines, game.bot_stats.pieces, game.bot_stats.net_hole_change);
         }
     }
 
     #[test]
-    fn small_game_beam() {
+    fn fingerprint_beam() {
         let cfg = BotConfig::Beam(beam::Config {
-            weights: beam::Weights::try_from(vec![-4.0, -1.0, -1.0, -1.0, -1.0, 1.0, 1.0, 1.0, -2.0]).unwrap(),
+            weights: beam::Weights::try_from(vec![
+                -4.0, -1.0, -1.0, -1.0, -1.0, 1.0, 1.0, 1.0, -2.0,
+            ])
+            .unwrap(),
             depth: 3,
             width: 8,
         });
@@ -371,14 +378,17 @@ mod tests {
                     preview: 5,
                     step_mode: false,
                     ruleset: Ruleset::default(),
-                }
+                },
             );
 
-            assert_eq!(expected[i as usize], (
-                game.bot_stats.lines,
-                game.bot_stats.pieces,
-                game.bot_stats.net_hole_change,
-            ));
+            assert_eq!(
+                expected[i as usize],
+                (
+                    game.bot_stats.lines,
+                    game.bot_stats.pieces,
+                    game.bot_stats.net_hole_change,
+                )
+            );
             // println!("({}, {}, {}),", game.bot_stats.lines, game.bot_stats.pieces, game.bot_stats.net_hole_change);
         }
     }
