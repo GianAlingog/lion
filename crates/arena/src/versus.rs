@@ -305,8 +305,6 @@ pub fn run_game(
 
 #[cfg(test)]
 mod tests {
-    use std::mem::swap;
-
     use crate::{
         observer::Silent,
         versus::{MatchResult, RunConfig, run_game},
@@ -348,7 +346,7 @@ mod tests {
         let mut bot_a = cfg_a.build();
 
         let cfg_b = BotConfig::Dellacherie(dellacherie::Config {
-            weights: dellacherie::Weights::try_from(vec![40.0, -1.0, -1.0, -1.0, -1.0, 1.0])
+            weights: dellacherie::Weights::try_from(vec![-4.0, -1.0, -1.0, -1.0, -1.0, 1.0])
                 .unwrap(),
         });
         let mut bot_b = cfg_b.build();
@@ -381,12 +379,74 @@ mod tests {
             },
         );
 
-        swap(&mut m_b.bot_stats_a, &mut m_b.bot_stats_b);
-        m_b.match_result = m_b.match_result.flipped();
+        m_b = m_b.flipped();
         assert_eq!(m_a, m_b);
-        // println!("{:?} / {:?}", m_a.match_result, m_b.match_result);
+    }
 
-        // Note: I expected the Dellacherie bot to win, but it did not...
-        // Will test more
+    #[test]
+    fn fingerprint_game() {
+        let cfg_a = BotConfig::Greedy(greedy::Config {
+            weights: greedy::Weights::try_from(vec![-4.0, -1.0, -0.5, 0.0]).unwrap(),
+        });
+        let mut bot_a = cfg_a.build();
+
+        let cfg_b = BotConfig::Dellacherie(dellacherie::Config {
+            weights: dellacherie::Weights::try_from(vec![-4.0, -1.0, -1.0, -1.0, -1.0, 1.0])
+                .unwrap(),
+        });
+        let mut bot_b = cfg_b.build();
+
+        let expected = vec![
+            (39, 100, 4, 40, 100, 3, MatchResult::Draw),
+            (40, 100, 7, 48, 100, 11, MatchResult::Draw),
+            (40, 100, 1, 41, 100, 1, MatchResult::Draw),
+            (48, 100, 3, 50, 100, 10, MatchResult::Draw),
+            (40, 100, 3, 43, 100, 7, MatchResult::Draw),
+            (39, 100, 0, 42, 100, 4, MatchResult::Draw),
+            (38, 100, 3, 40, 100, 0, MatchResult::Draw),
+            (38, 100, 3, 43, 100, 2, MatchResult::Draw),
+            (48, 100, 2, 48, 100, 8, MatchResult::Draw),
+            (38, 100, 1, 40, 100, 2, MatchResult::Draw),
+        ];
+
+        let seed = 0xDEFE_C8ED_u64;
+        for i in 0_u64..10 {
+            let m = run_game(
+                seed + i,
+                &mut *bot_a,
+                &mut *bot_b,
+                &mut Silent,
+                &RunConfig {
+                    max_ticks: 100,
+                    preview: 5,
+                    step_mode: false,
+                    garbage_delay: 10,
+                    ruleset: Ruleset::default(),
+                },
+            );
+
+            assert_eq!(
+                expected[i as usize],
+                (
+                    m.bot_stats_a.lines,
+                    m.bot_stats_a.pieces,
+                    m.bot_stats_a.net_hole_change,
+                    m.bot_stats_b.lines,
+                    m.bot_stats_b.pieces,
+                    m.bot_stats_b.net_hole_change,
+                    m.match_result,
+                )
+            );
+            // println!(
+            //     "({}, {}, {}, {}, {}, {}, {:?}),",
+            //     m.bot_stats_a.lines,
+            //     m.bot_stats_a.pieces,
+            //     m.bot_stats_a.net_hole_change,
+            //     m.bot_stats_b.lines,
+            //     m.bot_stats_b.pieces,
+            //     m.bot_stats_b.net_hole_change,
+            //     m.match_result,
+            // );
+        }
     }
 }
