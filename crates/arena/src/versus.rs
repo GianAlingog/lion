@@ -426,7 +426,7 @@ mod tests {
             );
 
             assert_eq!(
-                expected[i as usize],
+                expected[usize::try_from(i).unwrap()],
                 (
                     m.bot_stats_a.lines,
                     m.bot_stats_a.pieces,

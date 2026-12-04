@@ -331,7 +331,7 @@ mod tests {
             );
 
             assert_eq!(
-                expected[i as usize],
+                expected[usize::try_from(i).unwrap()],
                 (
                     game.bot_stats.lines,
                     game.bot_stats.pieces,
@@ -382,7 +382,7 @@ mod tests {
             );
 
             assert_eq!(
-                expected[i as usize],
+                expected[usize::try_from(i).unwrap()],
                 (
                     game.bot_stats.lines,
                     game.bot_stats.pieces,
