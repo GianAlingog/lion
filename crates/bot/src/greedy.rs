@@ -134,7 +134,6 @@ impl Greedy {
             candidates.push(Candidate {
                 mv,
                 score: features.score(&self.weights),
-                features: features.to_array().to_vec(),
             });
         }
 
@@ -159,7 +158,6 @@ impl Greedy {
             candidates.push(Candidate {
                 mv,
                 score: features.score(&self.weights),
-                features: features.to_array().to_vec(),
             });
         }
 

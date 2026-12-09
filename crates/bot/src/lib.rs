@@ -17,7 +17,7 @@ pub struct Move {
 pub struct Candidate {
     pub mv: Move,
     pub score: f64,
-    pub features: Vec<f64>,
+    // pub features: Vec<f64>, // Deprecate feature store for speed
 }
 
 #[must_use]

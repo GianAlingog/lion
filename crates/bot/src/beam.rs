@@ -382,7 +382,6 @@ impl Beam {
                     use_hold,
                 },
                 score: node.cumulative + features.score(&self.weights),
-                features: Vec::new(),
             });
         }
 

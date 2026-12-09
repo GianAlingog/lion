@@ -289,7 +289,7 @@ pub fn render_solo(f: &mut Frame, v: &SoloViewState, t: &mut TableState) {
             )),
             Cell::from(format!("{:.1}", x.score)),
         ];
-        cells.extend(x.features.iter().map(|y| Cell::from(format!("{y}"))));
+        // cells.extend(x.features.iter().map(|y| Cell::from(format!("{y}"))));
         Row::new(cells)
     });
     let mut candidates_widths = Vec::new();
