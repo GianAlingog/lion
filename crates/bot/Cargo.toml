@@ -9,8 +9,15 @@ license.workspace = true
 engine = { path = "../engine" }
 serde = { version = "1.0.229", features = ["derive"], optional = true }
 
+[dev-dependencies]
+criterion = { version = "0.8", features = ["html_reports"] }
+
 [lints]
 workspace = true
+
+[[bench]]
+name = "pick"
+harness = false
 
 [features]
 serde = ["dep:serde"]
