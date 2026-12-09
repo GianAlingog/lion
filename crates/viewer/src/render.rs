@@ -282,7 +282,7 @@ pub fn render_solo(f: &mut Frame, v: &SoloViewState, t: &mut TableState) {
 
     // Candidates
     let candidates_rows = v.candidates.iter().map(|x| {
-        let mut cells = vec![
+        let cells = vec![
             Cell::from(format!(
                 "{} {}",
                 PIECE_LABEL[x.mv.placement.piece as usize], ROT_LABEL[x.mv.placement.rot as usize]
