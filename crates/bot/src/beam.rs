@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::VecDeque;
 
 use engine::{
     board::{Board, LockData},
@@ -179,16 +179,17 @@ struct Node {
     root: Option<(Placement, SpinKind, bool)>,
 }
 
+type State = (Piece, usize, bool, Option<Piece>);
 impl Node {
-    fn next(self, queue: &VecDeque<Piece>) -> Vec<(Piece, usize, bool, Option<Piece>)> {
-        let mut out = Vec::new();
+    fn next(self, queue: &VecDeque<Piece>) -> [Option<State>; 2] {
+        let mut out = [None; 2];
         if let Some(&p) = queue.get(self.next) {
-            out.push((p, self.next + 1, false, self.hold));
+            out[0] = Some((p, self.next + 1, false, self.hold));
 
             if let Some(q) = self.hold {
-                out.push((q, self.next + 1, true, Some(p)));
+                out[1] = Some((q, self.next + 1, true, Some(p)));
             } else if let Some(&q) = queue.get(self.next + 1) {
-                out.push((q, self.next + 2, true, Some(p)));
+                out[1] = Some((q, self.next + 2, true, Some(p)));
             }
         }
 
@@ -220,7 +221,10 @@ pub struct Beam {
     pub weights: Weights,
     pub depth: usize,
     pub width: usize,
-    buf: Vec<Node>,
+    curr_buf: Vec<Node>,
+    next_buf: Vec<Node>,
+    placement_buf: Vec<(Placement, SpinKind)>,
+    out_buf: Vec<Candidate>,
 }
 
 impl Beam {
@@ -242,7 +246,10 @@ impl Beam {
             weights: cfg.weights,
             depth: cfg.depth,
             width: cfg.width,
-            buf: Vec::new(),
+            curr_buf: Vec::new(),
+            next_buf: Vec::new(),
+            placement_buf: Vec::new(),
+            out_buf: Vec::new(),
         }
     }
 
@@ -253,8 +260,9 @@ impl Beam {
     // I don't see a good way to refactor this for the line count.
     // A lot of the code is completely localized and low EV to factor out.
     #[allow(clippy::too_many_lines)]
-    pub fn candidates(&mut self, game: &Game) -> Vec<Candidate> {
-        self.buf.clear();
+    pub fn candidates(&mut self, game: &Game) {
+        self.curr_buf.clear();
+        self.next_buf.clear();
 
         // Initialize with root
         let base = Node {
@@ -269,18 +277,18 @@ impl Beam {
             root: None,
         };
 
-        self.buf.push(base);
+        self.curr_buf.push(base);
 
         let rules = game.rules();
 
         // Go through all depths
         for _ in 1..=self.depth {
-            let mut next_buf = Vec::new();
-            for node in &self.buf {
-                for (piece, next, use_hold, hold) in node.next(&game.queue) {
-                    let mut out = Vec::new();
-                    placements(&node.board, piece, &mut out);
-                    for (placement, spin) in out {
+            self.next_buf.clear();
+            for node in &self.curr_buf {
+                for (piece, next, use_hold, hold) in node.next(&game.queue).into_iter().flatten() {
+                    self.placement_buf.clear();
+                    placements(&node.board, piece, &mut self.placement_buf);
+                    for &(placement, spin) in &self.placement_buf {
                         let mut next_board = node.board;
                         let LockData {
                             lines: lines_cleared,
@@ -325,7 +333,7 @@ impl Beam {
                         accumulated_score += landing_height * self.weights.landing_height;
                         accumulated_score += f64::from(attack) * self.weights.attack;
 
-                        next_buf.push(Node {
+                        self.next_buf.push(Node {
                             board: next_board,
                             hold,
                             next,
@@ -344,38 +352,38 @@ impl Beam {
                 }
             }
 
-            if next_buf.is_empty() {
+            if self.next_buf.is_empty() {
                 break;
             }
 
             // Dedup
             // let mut best: HashMap<(Board, Option<Piece>, usize), Node> = HashMap::new();
-            let mut best: BTreeMap<(Board, Option<Piece>, usize), Node> = BTreeMap::new();
-            for node in next_buf.drain(..) {
-                best.entry((node.board, node.hold, node.next))
-                    .and_modify(|entry| {
-                        if rank_nodes(&node, entry).is_lt() {
-                            *entry = node;
-                        }
-                    })
-                    .or_insert(node);
-            }
-            next_buf.extend(best.into_values());
+            // let mut best: BTreeMap<(Board, Option<Piece>, usize), Node> = BTreeMap::new();
+            self.next_buf.sort_unstable_by(|a, b| {
+                a.board
+                    .cmp(&b.board)
+                    .then(a.hold.cmp(&b.hold))
+                    .then(a.next.cmp(&b.next))
+                    .then_with(|| rank_nodes(a, b))
+            });
+            self.next_buf
+                .dedup_by(|a, b| a.board == b.board && a.hold == b.hold && a.next == b.next);
 
-            let real_width = self.width.min(next_buf.len());
-            next_buf.select_nth_unstable_by(real_width - 1, rank_nodes);
-            next_buf.truncate(real_width);
+            let real_width = self.width.min(self.next_buf.len());
+            self.next_buf
+                .select_nth_unstable_by(real_width - 1, rank_nodes);
+            self.next_buf.truncate(real_width);
 
-            self.buf = next_buf;
+            std::mem::swap(&mut self.curr_buf, &mut self.next_buf);
         }
 
         // TODO: Revisit for multi-piece preview display
         // Take accumulated score + static board score
-        let mut out = Vec::new();
-        for node in &self.buf {
+        self.out_buf.clear();
+        for node in &self.curr_buf {
             let features = Features::extract(&node.board, 0.0, 0, 0, node.b2b, node.incoming);
             let (placement, spin, use_hold) = node.root.unwrap();
-            out.push(Candidate {
+            self.out_buf.push(Candidate {
                 mv: Move {
                     placement,
                     spin,
@@ -384,8 +392,6 @@ impl Beam {
                 score: node.cumulative + features.score(&self.weights),
             });
         }
-
-        out
     }
 }
 
@@ -394,15 +400,15 @@ impl Bot for Beam {
         "Beam 1.0"
     }
 
-    // WARN: Can produce nondeterministic outcomes if tie-breaks are not handled properly
     fn pick(&mut self, game: &Game) -> Option<Move> {
-        self.candidates(game).into_iter().min_by(rank).map(|c| c.mv)
+        self.candidates(game);
+        self.out_buf.iter().min_by(|a, b| rank(a, b)).map(|c| c.mv)
     }
 
     fn moves(&mut self, game: &Game) -> Vec<Candidate> {
-        let mut candidates = self.candidates(game);
-        candidates.sort_unstable_by(rank);
-        candidates
+        self.candidates(game);
+        self.out_buf.sort_unstable_by(rank);
+        self.out_buf.clone()
     }
 
     fn feature_names(&self) -> &'static [&'static str] {
