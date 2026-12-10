@@ -179,8 +179,9 @@ struct Node {
     root: Option<(Placement, SpinKind, bool)>,
 }
 
+type State = (Piece, usize, bool, Option<Piece>);
 impl Node {
-    fn next(self, queue: &VecDeque<Piece>) -> [Option<(Piece, usize, bool, Option<Piece>)>; 2] {
+    fn next(self, queue: &VecDeque<Piece>) -> [Option<State>; 2] {
         let mut out = [None; 2];
         if let Some(&p) = queue.get(self.next) {
             out[0] = Some((p, self.next + 1, false, self.hold));
