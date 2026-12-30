@@ -2,7 +2,7 @@ use std::collections::VecDeque;
 
 use crate::{
     board::Board,
-    piece::{Piece, Placement},
+    piece::{Piece, Placement, Rot},
     srs::{Spin, SpinKind, detect_spin, rotate},
 };
 
@@ -14,76 +14,147 @@ pub enum Input {
     Ccw,
 }
 
+// I-pieces can have their x and y be outside the left and bottom side of the board by 2
+const X_OFFSET: usize = 2;
+const X_WIDTH: usize = Board::WIDTH + X_OFFSET;
+const Y_OFFSET: usize = 2;
+const Y_WIDTH: usize = Board::HEIGHT + X_OFFSET;
+const STATES: usize = 4 * X_WIDTH * Y_WIDTH;
+const EDGES: [Input; 5] = [
+    Input::Left,
+    Input::Right,
+    Input::SoftDrop,
+    Input::Cw,
+    Input::Ccw,
+];
+const MARGIN: u32 = 4;
+
+fn index(p: Placement) -> usize {
+    (p.rot as usize * X_WIDTH + (p.x as isize + X_OFFSET.cast_signed()).cast_unsigned()) * Y_WIDTH
+        + (p.y as isize + Y_OFFSET.cast_signed()).cast_unsigned()
+}
+
+fn step(board: &Board, p: Placement, i: &Input) -> Option<(Placement, u8)> {
+    match i {
+        Input::Left => {
+            let q = Placement { x: p.x - 1, ..p };
+            (!board.collides(q)).then_some((q, 0))
+        }
+        Input::Right => {
+            let q = Placement { x: p.x + 1, ..p };
+            (!board.collides(q)).then_some((q, 0))
+        }
+        Input::SoftDrop => {
+            let q = Placement { y: p.y - 1, ..p };
+            (!board.collides(q)).then_some((q, 0))
+        }
+        Input::Cw => rotate(board, p, Spin::Cw),
+        Input::Ccw => rotate(board, p, Spin::Ccw),
+    }
+}
+
+struct Visited([u64; STATES.div_ceil(64)]);
+
+impl Visited {
+    fn new() -> Self {
+        Visited([0_u64; STATES.div_ceil(64)])
+    }
+
+    fn clear(&mut self) {
+        *self = Self::new();
+    }
+
+    fn get(&self, i: usize) -> bool {
+        let block = i / 64;
+        let bit = i % 64;
+        (self.0[block] >> bit & 1) == 1
+    }
+
+    fn set(&mut self, i: usize) {
+        let block = i / 64;
+        let bit = i % 64;
+        self.0[block] |= 1 << bit;
+    }
+}
+
 /// # Panics
 ///
 /// Provably should not panic as queue size is asserted before unwrap
+#[allow(clippy::too_many_lines)]
 pub fn placements(board: &Board, piece: Piece, out: &mut Vec<(Placement, SpinKind)>) {
-    // I-pieces can have their x and y be outside the left and bottom side of the board by 2
-    const X_OFFSET: usize = 2;
-    const X_WIDTH: usize = Board::WIDTH + X_OFFSET;
-    const Y_OFFSET: usize = 2;
-    const Y_WIDTH: usize = Board::HEIGHT + X_OFFSET;
-    const STATES: usize = 4 * X_WIDTH * Y_WIDTH;
-    const EDGES: [Input; 5] = [
-        Input::Left,
-        Input::Right,
-        Input::SoftDrop,
-        Input::Cw,
-        Input::Ccw,
-    ];
-
-    fn index(p: Placement) -> usize {
-        (p.rot as usize * X_WIDTH + (p.x as isize + X_OFFSET.cast_signed()).cast_unsigned())
-            * Y_WIDTH
-            + (p.y as isize + Y_OFFSET.cast_signed()).cast_unsigned()
-    }
-
-    fn step(board: &Board, p: Placement, i: &Input) -> Option<(Placement, u8)> {
-        match i {
-            Input::Left => {
-                let q = Placement { x: p.x - 1, ..p };
-                (!board.collides(q)).then_some((q, 0))
-            }
-            Input::Right => {
-                let q = Placement { x: p.x + 1, ..p };
-                (!board.collides(q)).then_some((q, 0))
-            }
-            Input::SoftDrop => {
-                let q = Placement { y: p.y - 1, ..p };
-                (!board.collides(q)).then_some((q, 0))
-            }
-            Input::Cw => rotate(board, p, Spin::Cw),
-            Input::Ccw => rotate(board, p, Spin::Ccw),
-        }
-    }
-
-    struct Visited([u64; STATES.div_ceil(64)]);
-
-    impl Visited {
-        fn new() -> Self {
-            Visited([0_u64; STATES.div_ceil(64)])
-        }
-
-        fn clear(&mut self) {
-            *self = Self::new();
-        }
-
-        fn get(&self, i: usize) -> bool {
-            let block = i / 64;
-            let bit = i % 64;
-            (self.0[block] >> bit & 1) == 1
-        }
-
-        fn set(&mut self, i: usize) {
-            let block = i / 64;
-            let bit = i % 64;
-            self.0[block] |= 1 << bit;
-        }
-    }
-
     let mut visited: Visited = Visited::new();
     let mut queue = VecDeque::new();
-    // out.push((piece.spawn(), SpinKind::None));
+
+    let above_board = i8::try_from(board.max_height() + MARGIN).unwrap();
+
+    visited.clear();
+
+    if above_board >= Board::VIEW_HEIGHT_I8 {
+        // Normal
+        queue.push_back(piece.spawn());
+        visited.set(index(piece.spawn()));
+    } else {
+        // Pruning
+        for rot in [Rot::N, Rot::E, Rot::S, Rot::W] {
+            let min_x = piece.cells(rot).iter().map(|c| c.0).min().unwrap();
+            let max_x = piece.cells(rot).iter().map(|c| c.0).max().unwrap();
+            let min_y = piece.cells(rot).iter().map(|c| c.1).min().unwrap();
+            for x in (-min_x)..(Board::WIDTH_I8 - max_x) {
+                let cand = Placement {
+                    piece,
+                    rot,
+                    x,
+                    y: above_board - min_y,
+                };
+                debug_assert!(!board.collides(cand));
+                queue.push_back(cand);
+                visited.set(index(cand));
+            }
+        }
+    }
+
+    while let Some(p) = queue.pop_front() {
+        for i in EDGES {
+            if let Some((q, kick)) = step(board, p, &i) {
+                let seen = visited.get(index(q));
+                let rotated = matches!(i, Input::Cw | Input::Ccw);
+                if (!seen || rotated) && board.is_grounded(q) {
+                    let spin = match i {
+                        Input::Cw | Input::Ccw => detect_spin(board, q, kick),
+                        _ => SpinKind::None,
+                    };
+                    out.push((q, spin));
+                }
+
+                if visited.get(index(q)) {
+                    continue;
+                }
+                visited.set(index(q));
+                // out.push(q);
+                queue.push_back(q);
+            }
+        }
+    }
+
+    // Dedup
+    out.sort_by_key(|(p, _)| p.cells());
+    out.dedup_by(|a, b| {
+        if a.0.cells() == b.0.cells() {
+            b.1 = b.1.max(a.1);
+            true
+        } else {
+            false
+        }
+    });
+}
+
+/// # Panics
+///
+/// Provably should not panic as queue size is asserted before unwrap
+pub fn unpruned_placements(board: &Board, piece: Piece, out: &mut Vec<(Placement, SpinKind)>) {
+    let mut visited: Visited = Visited::new();
+    let mut queue = VecDeque::new();
+
     queue.push_back(piece.spawn());
     visited.clear();
     visited.set(index(piece.spawn()));
@@ -361,5 +432,65 @@ mod tests {
         }
 
         assert!(found);
+    }
+
+    #[test]
+    fn prune_is_invariant() {
+        const PIECES: [Piece; 7] = [
+            Piece::I,
+            Piece::O,
+            Piece::T,
+            Piece::S,
+            Piece::Z,
+            Piece::J,
+            Piece::L,
+        ];
+
+        const FIXTURES: [(&str, &str); 3] = [
+            ("empty", ".........."),
+            (
+                "midgame",
+                concat!(
+                    "..........\n",
+                    "...XX.....\n",
+                    "..XXXX....\n",
+                    ".XXXXXX...\n",
+                    "XXXXXXX.X.\n",
+                    "XXXXXXXX.X\n",
+                    "XXX.XXXXXX\n",
+                    "XX.XXXXXXX",
+                ),
+            ),
+            (
+                "overhang",
+                concat!(
+                    "XXX.XXX.XX\n",
+                    "X.......XX\n",
+                    "X...X...XX\n",
+                    "X.XXX...XX\n",
+                    "XXXXX.X.XX\n",
+                    "XXXXX.XXXX",
+                ),
+            ),
+        ];
+
+        let extract_cells = |v: &[(Placement, SpinKind)]| {
+            let mut temp = v.iter().map(|(p, s)| (p.cells(), *s)).collect::<Vec<_>>();
+            temp.sort();
+            temp
+        };
+
+        for (_, ascii) in FIXTURES {
+            let board = Board::from_ascii(ascii);
+            for piece in PIECES {
+                let mut unpruned = Vec::new();
+                unpruned_placements(&board, piece, &mut unpruned);
+
+                let mut pruned = Vec::new();
+                placements(&board, piece, &mut pruned);
+
+                assert_eq!(extract_cells(&unpruned), extract_cells(&pruned));
+            }
+        }
     }
 }
